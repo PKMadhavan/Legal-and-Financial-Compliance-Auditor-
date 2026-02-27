@@ -1,6 +1,6 @@
 # Legal & Financial Compliance Auditor
 
-A production-grade **self-correcting** AI auditor for legal contracts and financial statements, built with **LangGraph**, **Claude (Anthropic)**, **Qdrant**, and **FastAPI**.
+A production-grade **self-correcting** AI auditor for legal contracts and financial statements, built with **LangGraph**, **Claude (Anthropic)** or **OpenAI**, **Qdrant**, and **FastAPI**.
 
 ## Architecture — Cyclic LangGraph
 
