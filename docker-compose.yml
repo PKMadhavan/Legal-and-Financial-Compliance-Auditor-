@@ -1,0 +1,155 @@
+version: "3.9"
+
+# =====================================================================
+# Legal/Financial Auditor — Docker Compose
+#
+# Services:
+#   app    — FastAPI application (always started)
+#   qdrant — Qdrant vector database (always started)
+#   redis  — Redis job queue (profile: with-redis, optional)
+#   seed   — One-shot DB seeding container (profile: seed)
+#
+# Quick start:
+#   cp .env.example .env        # fill in ANTHROPIC_API_KEY
+#   docker compose up -d        # start app + qdrant
+#   make seed                   # load compliance rules
+#   curl http://localhost:8000/ready
+# =====================================================================
+
+services:
+
+  # ---- Application ----
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: production
+    platform: linux/arm64
+    container_name: auditor-app
+    ports:
+      - "8000:8000"
+    environment:
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - LLM_PROVIDER=${LLM_PROVIDER:-anthropic}
+      - ANTHROPIC_MODEL=${ANTHROPIC_MODEL:-claude-opus-4-6}
+      - OPENAI_MODEL=${OPENAI_MODEL:-gpt-4o}
+      - EMBEDDING_PROVIDER=${EMBEDDING_PROVIDER:-sentence_transformers}
+      - EMBEDDING_MODEL=${EMBEDDING_MODEL:-all-MiniLM-L6-v2}
+      - EMBEDDING_DIMENSION=${EMBEDDING_DIMENSION:-384}
+      - QDRANT_HOST=qdrant
+      - QDRANT_PORT=6333
+      - QDRANT_API_KEY=${QDRANT_API_KEY:-}
+      - ENVIRONMENT=${ENVIRONMENT:-production}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - MAX_ITERATIONS=${MAX_ITERATIONS:-3}
+      - CONFIDENCE_THRESHOLD=${CONFIDENCE_THRESHOLD:-0.85}
+      - RETRIEVAL_TOP_K=${RETRIEVAL_TOP_K:-20}
+    volumes:
+      - upload_data:/tmp/auditor_uploads
+    depends_on:
+      qdrant:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s        # allow time for embedding model to load
+    deploy:
+      resources:
+        limits:
+          memory: 3G           # sentence-transformers model uses ~500MB
+          cpus: "2.0"
+    networks:
+      - auditor-net
+
+  # ---- Qdrant Vector Database ----
+  qdrant:
+    image: qdrant/qdrant:v1.13.6
+    platform: linux/arm64
+    container_name: auditor-qdrant
+    ports:
+      - "6333:6333"   # REST + Web UI
+      - "6334:6334"   # gRPC
+    volumes:
+      - qdrant_data:/qdrant/storage
+    environment:
+      - QDRANT__LOG_LEVEL=INFO
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/localhost/6333' 2>/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+    networks:
+      - auditor-net
+
+  # ---- Redis (optional async job queue) ----
+  redis:
+    image: redis:7.2-alpine
+    platform: linux/arm64
+    container_name: auditor-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - auditor-net
+    profiles:
+      - with-redis            # only started with: docker compose --profile with-redis up
+
+  # ---- One-shot DB seeding container ----
+  seed:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: production
+    platform: linux/arm64
+    container_name: auditor-seed
+    command: ["python", "scripts/seed_compliance_db.py"]
+    environment:
+      - QDRANT_HOST=qdrant
+      - QDRANT_PORT=6333
+      - QDRANT_API_KEY=${QDRANT_API_KEY:-}
+      - EMBEDDING_PROVIDER=${EMBEDDING_PROVIDER:-sentence_transformers}
+      - EMBEDDING_MODEL=${EMBEDDING_MODEL:-all-MiniLM-L6-v2}
+      - EMBEDDING_DIMENSION=${EMBEDDING_DIMENSION:-384}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - LOG_LEVEL=INFO
+      - ENVIRONMENT=development
+    depends_on:
+      qdrant:
+        condition: service_healthy
+    volumes:
+      - ./data:/app/data:ro    # mount compliance docs as read-only
+    networks:
+      - auditor-net
+    profiles:
+      - seed                   # run once: docker compose --profile seed run seed
+
+volumes:
+  qdrant_data:
+    driver: local
+  upload_data:
+    driver: local
+  redis_data:
+    driver: local
+
+networks:
+  auditor-net:
+    driver: bridge

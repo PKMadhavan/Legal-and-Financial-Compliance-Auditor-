@@ -1,0 +1,20 @@
+{
+  "recommendations": [
+    // Python
+    "ms-python.python",
+    "ms-python.debugpy",
+    "charliermarsh.ruff",
+    "ms-python.mypy-type-checker",
+    // Docker
+    "ms-azuretools.vscode-docker",
+    // Config files
+    "tamasfe.even-better-toml",
+    "redhat.vscode-yaml",
+    // REST client (test the API without leaving VSCode)
+    "humao.rest-client",
+    // Git
+    "eamodio.gitlens",
+    // Env files
+    "mikestead.dotenv"
+  ]
+}

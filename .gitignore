@@ -1,0 +1,58 @@
+# Secrets — NEVER commit
+.env
+*.env.local
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# uv
+uv.lock
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# IDE
+.idea/
+# .vscode/ is intentionally tracked (settings, launch, extensions)
+*.swp
+*.swo
+
+# macOS
+.DS_Store
+
+# Docker
+docker-compose.override.yml
+
+# Uploads / temp files
+/tmp/auditor_uploads/
+
+# Data (large binaries — use LFS or exclude from git)
+data/sample_documents/*.pdf
+data/sample_documents/*.docx
+
+# Qdrant local storage (if running outside Docker)
+qdrant_storage/
+
+# Logs
+*.log
+logs/
+
+# Jupyter
+.ipynb_checkpoints/
